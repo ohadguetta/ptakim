@@ -47,3 +47,6 @@ A random key encrypts titles, text, tags, links and images (XChaCha20-Poly1305).
 - `src-tauri/src/db.rs`: schema and queries. Add new entries to `MIGRATIONS`; never edit a released one.
 
 The document's JSON is the saved original. Markdown is produced from it, and leaves out what Markdown cannot express: colors, sizes, fonts, alignment, line spacing, image widths and directions set by hand.
+
+## License
+[MIT](LICENSE)
