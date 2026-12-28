@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Ptakim",
+  "version": "0.1.0",
+  "identifier": "app.ptakim.notes",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main", "title": "פתקים", "width": 1280, "height": 840, "minWidth": 760, "minHeight": 480,
+      "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 18, "y": 24 },
+      "dragDropEnabled": false, "backgroundThrottling": "disabled"
+    }],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' ptakim-image: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "active": true, "targets": ["app"], "icon": ["icons/icon.icns", "icons/icon.png"], "category": "Productivity", "macOS": { "minimumSystemVersion": "13.0", "signingIdentity": "-" } }
+}
