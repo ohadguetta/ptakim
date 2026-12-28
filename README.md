@@ -2,6 +2,8 @@
 
 A Notion-style notes app for the Mac, in Hebrew and English. Tauri 2, React, TipTap and SQLite.
 
+![A Hebrew note with tasks and a table, laid out right to left](docs/hebrew.png)
+
 - Folders, tags, favorites, search, and links between notes
 - `/` menu, formatting toolbar, tables, resizable images, and Markdown in and out
 - Each paragraph finds its own direction, so Hebrew and English mix in one note
@@ -9,6 +11,13 @@ A Notion-style notes app for the Mac, in Hebrew and English. Tauri 2, React, Tip
 - Light, warm and dark themes
 
 Notes stay on the Mac. There is no account, server or sync.
+
+## Screenshots
+| English, light | Dark, with text colors |
+| --- | --- |
+| ![The same layout in English, left to right](docs/english.png) | ![Dark theme with the color panel open](docs/dark.png) |
+
+![A locked secure folder asking for Touch ID or the Mac password](docs/secure.png)
 
 ## Build it
 Needs macOS 13 or later, Node 24, Rust, and Apple's command line tools (`xcode-select --install`).
