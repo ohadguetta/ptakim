@@ -14,7 +14,12 @@ private func shared(_ secret: SharedSecret) -> SymmetricKey {
 /// Returns the output length, or -1.
 @_cdecl("enclave_wrap")
 public func enclaveWrap(_ key: UnsafePointer<UInt8>, _ askUser: Bool, _ out: UnsafeMutablePointer<UInt8>, _ capacity: Int) -> Int {
+    #if targetEnvironment(simulator)
+    // The simulator has no keys that ask for the user. enclaveUnwrap asks separately there, so the flow can still be tested.
+    let flags: SecAccessControlCreateFlags = [.privateKeyUsage]
+    #else
     let flags: SecAccessControlCreateFlags = askUser ? [.privateKeyUsage, .userPresence] : [.privateKeyUsage]
+    #endif
     guard SecureEnclave.isAvailable,
           let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, nil),
           let enclave = try? SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access) else { return -1 }
@@ -38,6 +43,13 @@ public func enclaveUnwrap(_ data: UnsafePointer<UInt8>, _ length: Int, _ reason:
     let context = LAContext()
     context.localizedReason = String(cString: reason)
     context.interactionNotAllowed = !interactive
+    #if targetEnvironment(simulator)
+    let answered = DispatchSemaphore(value: 0)
+    var allowed = false
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: context.localizedReason) { ok, _ in allowed = ok; answered.signal() }
+    answered.wait()
+    guard allowed else { return 1 }
+    #endif
     do {
         let enclave = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: Data(all[2..<end]), authenticationContext: context)
         let once = try P256.KeyAgreement.PublicKey(x963Representation: Data(all[end..<(end + 65)]))

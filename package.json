@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "ios:setup": "tauri ios init --ci && tauri icon src-tauri/icons/icon-ios.svg --output src-tauri/gen/icons && cp src-tauri/gen/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/"
   },
   "dependencies": {
     "@fontsource-variable/heebo": "^6.0.0",

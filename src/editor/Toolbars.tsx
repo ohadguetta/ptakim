@@ -6,6 +6,7 @@ import { BubbleMenu } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Code, Ellipsis, FileText, Image, ImageUpscale, Italic, Link, List, ListOrdered, ListTodo, Minus, PilcrowLeft, PilcrowRight, Plus, Redo2, RemoveFormatting, SquareCode, Strikethrough, Subscript, Superscript, Table, TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, TextQuote, Trash2, Underline, Undo2, UnfoldVertical } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT, type Key } from '../i18n';
+import { usePhone } from '../ui/phone';
 import { SPACINGS } from './spacing';
 
 const OPTIONS = { placement: 'top', offset: 8 } as const;
@@ -163,20 +164,22 @@ function MarkButtons({ editor, s }: { editor: Editor; s: TextState }) {
   );
 }
 
+/** Links the selected text, or the link at the cursor. With neither, the address itself is added. */
+function applyLink(editor: Editor, text: string) {
+  const url = text.trim();
+  const chain = editor.chain().focus().extendMarkRange('link');
+  if (!url) return void chain.unsetLink().run();
+  const href = /^[a-z][a-z\d+.-]*:/i.test(url) ? url : /^[^\s/]+@[^\s/]+$/.test(url) ? `mailto:${url}` : `https://${url}`;
+  if (editor.state.selection.empty && !editor.isActive('link')) chain.insertContent({ type: 'text', text: url, marks: [{ type: 'link', attrs: { href } }] }).run();
+  else chain.setLink({ href }).run();
+}
+
 export function TextToolbar({ editor }: { editor: Editor }) {
   const { t } = useT();
   const [link, setLink] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const s = useEditorState({ editor, selector: ({ editor: e }) => textState(e) });
   useEffect(() => { setOpen(null); setLink(null); }, [s.range]);
-  const run = () => editor.chain().focus();
-  const applyLink = () => {
-    const url = (link ?? '').trim();
-    const chain = run().extendMarkRange('link');
-    if (url) chain.setLink({ href: /^[a-z][a-z\d+.-]*:/i.test(url) ? url : /^[^\s/]+@[^\s/]+$/.test(url) ? `mailto:${url}` : `https://${url}` }).run();
-    else chain.unsetLink().run();
-    setLink(null);
-  };
   const parts = { editor, s, panel: { open, setOpen } };
 
   return (
@@ -194,7 +197,7 @@ export function TextToolbar({ editor }: { editor: Editor }) {
             <MorePanel {...parts} />
           </>
         ) : (
-          <form onSubmit={(e) => { e.preventDefault(); applyLink(); }}>
+          <form onSubmit={(e) => { e.preventDefault(); applyLink(editor, link); setLink(null); }}>
             <input dir="ltr" autoFocus value={link} placeholder={t('linkPlaceholder')} aria-label={t('link')} onChange={(e) => setLink(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') { setLink(null); editor.commands.focus(); } }} />
             <button type="submit" className="text">{t('apply')}</button>
@@ -208,6 +211,7 @@ export function TextToolbar({ editor }: { editor: Editor }) {
 /** The bar below the note. It works at the cursor too, without selecting text first. */
 export function FormatBar({ editor, pickImage }: { editor: Editor; pickImage: () => void }) {
   const { t } = useT();
+  const phone = usePhone();
   const [open, setOpen] = useState<string | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const s = useEditorState({ editor, selector: ({ editor: e }) => ({
@@ -253,6 +257,14 @@ export function FormatBar({ editor, pickImage }: { editor: Editor; pickImage: ()
           <Button label={t('quote')} active={s.quote} onClick={pick(() => run().toggleBlockquote().run())}><TextQuote />{t('quote')}</Button>
         </div>
       </Panel>
+      {phone && (
+        <Panel id="link" label={t('link')} icon={<Link />} {...parts.panel}>
+          <form className="link-form" onSubmit={(e) => { e.preventDefault(); setOpen(null); applyLink(editor, String(new FormData(e.currentTarget).get('url'))); }}>
+            <input name="url" dir="ltr" inputMode="url" autoCapitalize="none" autoCorrect="off" autoFocus defaultValue={editor.getAttributes('link').href ?? ''} placeholder={t('linkPlaceholder')} aria-label={t('link')} />
+            <button type="submit" className="text">{t('apply')}</button>
+          </form>
+        </Panel>
+      )}
       <span className="separator" />
       <Panel id="insert" label={t('insert')} icon={<Plus />} {...parts.panel}>
         <div className="list">
@@ -267,10 +279,33 @@ export function FormatBar({ editor, pickImage }: { editor: Editor; pickImage: ()
   );
 }
 
-export function TableToolbar({ editor }: { editor: Editor }) {
+/** What can be done with a table at the cursor. */
+function TableTools({ editor }: { editor: Editor }) {
   const { t } = useT();
   const align = useEditorState({ editor, selector: ({ editor: e }) => alignOf(e) });
   const run = () => editor.chain().focus();
+  return (
+    <>
+      <AlignButtons editor={editor} value={align} />
+      <span className="separator" />
+      <Button text label={t('addRow')} onClick={() => run().addRowAfter().run()}><Plus />{t('addRow')}</Button>
+      <Button text label={t('addColumn')} onClick={() => run().addColumnAfter().run()}><Plus />{t('addColumn')}</Button>
+      <span className="separator" />
+      <Button text label={t('deleteRow')} onClick={() => run().deleteRow().run()}>{t('deleteRow')}</Button>
+      <Button text label={t('deleteColumn')} onClick={() => run().deleteColumn().run()}>{t('deleteColumn')}</Button>
+      <Button label={t('deleteTable')} onClick={() => run().deleteTable().run()}><Trash2 /></Button>
+    </>
+  );
+}
+
+/** On a phone the table tools sit above the formatting bar, where they cover nothing. */
+export function TableBar({ editor }: { editor: Editor }) {
+  const { t } = useT();
+  const shown = useEditorState({ editor, selector: ({ editor: e }) => e.isActive('table') });
+  return shown ? <div className="toolbar format-bar" role="toolbar" aria-label={t('table')} onMouseDown={keepSelection}><TableTools editor={editor} /></div> : null;
+}
+
+export function TableToolbar({ editor }: { editor: Editor }) {
   return (
     <BubbleMenu editor={editor} pluginKey="tableToolbar" options={OPTIONS}
       getReferencedVirtualElement={() => {
@@ -279,16 +314,7 @@ export function TableToolbar({ editor }: { editor: Editor }) {
         return table ? { getBoundingClientRect: () => table.getBoundingClientRect() } : null;
       }}
       shouldShow={({ state, editor: e }) => e.isEditable && e.isActive('table') && (state.selection.empty || state.selection instanceof CellSelection)}>
-      <div className="popup toolbar" onMouseDown={keepSelection}>
-        <AlignButtons editor={editor} value={align} />
-        <span className="separator" />
-        <Button text label={t('addRow')} onClick={() => run().addRowAfter().run()}><Plus />{t('addRow')}</Button>
-        <Button text label={t('addColumn')} onClick={() => run().addColumnAfter().run()}><Plus />{t('addColumn')}</Button>
-        <span className="separator" />
-        <Button text label={t('deleteRow')} onClick={() => run().deleteRow().run()}>{t('deleteRow')}</Button>
-        <Button text label={t('deleteColumn')} onClick={() => run().deleteColumn().run()}>{t('deleteColumn')}</Button>
-        <Button label={t('deleteTable')} onClick={() => run().deleteTable().run()}><Trash2 /></Button>
-      </div>
+      <div className="popup toolbar" onMouseDown={keepSelection}><TableTools editor={editor} /></div>
     </BubbleMenu>
   );
 }

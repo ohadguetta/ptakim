@@ -1,6 +1,7 @@
 import { Copy, LockKeyhole, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { isIOS } from '../platform';
 import type { NoteStore } from '../store/NoteStore';
 import { Dialog } from './Dialog';
 
@@ -35,7 +36,7 @@ export function UnlockDialog({ store, done }: { store: NoteStore; done: (opened:
       <header><LockKeyhole /><h2>{t('unlockTitle')}</h2><button className="icon" aria-label={t('close')} onClick={() => finish(false)}><X /></button></header>
       {code === null ? (
         <>
-          <p>{t('unlockText')}</p>
+          <p>{t(isIOS ? 'unlockTextPhone' : 'unlockText')}</p>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="buttons">
             <button className="primary" disabled={busy} onClick={() => void ask()}>{t('unlock')}</button>
@@ -64,7 +65,7 @@ export function CodeDialog({ code, action, confirm, close }: { code: string; act
   return (
     <Dialog label={t('recoveryCode')} className="vault" close={close}>
       <header><LockKeyhole /><h2>{t('recoveryCode')}</h2><button className="icon" aria-label={t('close')} onClick={close}><X /></button></header>
-      <p>{t('codeText')}</p>
+      <p>{t(isIOS ? 'codeTextPhone' : 'codeText')}</p>
       <div className="code" dir="ltr">{code}</div>
       <button className="secondary" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true), console.error)}><Copy />{t(copied ? 'copied' : 'copy')}</button>
       <label className="check"><input type="checkbox" checked={kept} onChange={(e) => setKept(e.target.checked)} />{t('codeKept')}</label>

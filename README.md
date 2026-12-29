@@ -29,6 +29,17 @@ npm run tauri build
 
 Then copy `Ptakim.app` from `src-tauri/target/release/bundle/macos` to Applications. The build is not signed by an Apple developer account, so it is meant for the Mac that built it.
 
+## iPhone
+The same code also targets iPhone, with a layout for small screens and Face ID for secure folders. Notes are not synced between devices. It has been tested in the iOS 26 simulator, not yet on a real iPhone.
+
+You need Xcode, CocoaPods, and Rust from [rustup](https://rustup.rs) with the iOS targets. If Homebrew's Rust is also installed, put `~/.cargo/bin` first in `PATH`.
+
+1. `npm run ios:setup` creates the Xcode project in `src-tauri/gen/apple`, with the app icon.
+2. `npm run tauri ios dev` runs it in the simulator.
+3. For a real iPhone, open the project with `npm run tauri ios dev -- --open`, and choose your team under Signing & Capabilities.
+
+The simulator cannot tie a key to Face ID, so there the app asks for Face ID separately. On a device, the Secure Enclave enforces it.
+
 ## Commands
 | Command | What it does |
 | --- | --- |

@@ -1,5 +1,5 @@
 import type { Editor, JSONContent } from '@tiptap/core';
-import { Download, Ellipsis, FileText, FolderInput, FolderPlus, LockKeyhole, LockKeyholeOpen, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Ellipsis, FileText, Folder as FolderIcon, FolderInput, FolderPlus, LockKeyhole, LockKeyholeOpen, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Autosave, type SaveState } from './editor/autosave';
 import { emptyDoc, isEmptyNote, toBody } from './editor/document';
@@ -11,6 +11,7 @@ import type { Folder, Library, NoteBody, NoteMeta, NoteStore } from './store/Not
 import { buildExport, buildImport, buildSingleExport, exportName, type FullNote } from './transfer';
 import { below, PopupMenu, type MenuState } from './ui/Menu';
 import { NoteList } from './ui/NoteList';
+import { usePhone, usePhoneScreen } from './ui/phone';
 import { SearchDialog } from './ui/SearchDialog';
 import { ShortcutsDialog } from './ui/ShortcutsDialog';
 import { SettingsDialog, type LineSpacing, type Theme } from './ui/SettingsDialog';
@@ -46,6 +47,9 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
   const [unlocking, setUnlocking] = useState<((opened: boolean) => void) | null>(null);
   const [newCode, setNewCode] = useState<{ code: string; folder: string | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const phone = usePhone();
+  /** A phone shows either the sidebar or what was opened from it. */
+  const [side, setSide] = useState(true);
   const [backlinks, setBacklinks] = useState<string[]>([]);
   const editor = useRef<Editor | null>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -70,6 +74,7 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
   }, setSaveState), [store]);
 
   const fail = useCallback((error: unknown) => {
+    if (String(error) === 'no-passcode') return void platform.showError(now.current.t('noPasscode'));
     void platform.showError(`${now.current.t('actionFailed')}: ${error instanceof Error ? error.message : String(error)}`);
   }, []);
   const reload = useCallback(async () => {
@@ -118,7 +123,7 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
 
   const opening = useRef(0);
   const openNote = useCallback(async (id: string, fresh = false) => {
-    if (now.current.note?.id === id) return setList(null);
+    if (now.current.note?.id === id) { setSide(false); return setList(null); }
     const turn = ++opening.current;
     const left = now.current.note?.id;
     try {
@@ -128,6 +133,7 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
       const next = { id, doc: JSON.parse(content), fresh };
       now.current.note = next;
       setNote(next);
+      setSide(false);
       setList(null);
       setSource(false);
       setting.set('last', id);
@@ -141,11 +147,16 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
     const left = now.current.note?.id;
     const saved = await autosave.flush();
     setNote(null);
+    setSide(true);
     setList(view);
     now.current.note = null;
     if (saved) await discardEmpty(left).catch(fail);
   };
-  const openList = (view: ListView) => void leaveTo(view);
+  const openList = (view: ListView) => { void leaveTo(view).catch(fail); setSide(false); };
+  const goBack = useRef(() => {});
+  goBack.current = () => { if (!side && !dialog && !menu && !unlocking && !newCode) void leaveTo({ list: 'all' }).catch(fail); };
+  const back = useCallback(() => goBack.current(), []);
+  usePhoneScreen(phone, back);
   /** Before the window closes: an empty open note is removed, any other stays open. */
   const leaveEmpty = async () => {
     const open = now.current.lib.notes.find((n) => n.id === now.current.note?.id);
@@ -169,7 +180,7 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
 
   const closeIf = (gone: (n: NoteMeta) => boolean) => {
     const open = now.current.lib.notes.find((n) => n.id === now.current.note?.id);
-    if (open && gone(open)) { setNote(null); setList({ list: 'all' }); }
+    if (open && gone(open)) { setNote(null); setSide(true); setList({ list: 'all' }); }
   };
   const trashNote = async (id: string) => { await autosave.flush(); closeIf((n) => n.id === id); await act(() => store.trashNote(id)); };
   const trashFolder = async (id: string) => {
@@ -217,13 +228,13 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
     await autosave.flush();
     if (now.current.lib.vault === 'none') {
       try { setNewCode({ code: await store.vaultSetup(), folder: f.id }); } catch (error) { fail(error); }
-    } else if (await act(() => store.secureFolder(f.id, true))) setNotice(t('nowSecure'));
+    } else if (await act(() => store.secureFolder(f.id, true))) setNotice(t(platform.isIOS ? 'nowSecurePhone' : 'nowSecure'));
   };
   /** After the code is saved, unlocks once to prove that it works, and only then encrypts. */
   const finishSetup = async (code: string, folderId: string | null) => {
     setNewCode(null);
     if (!folderId) await act(() => store.vaultUseCode(code));
-    else if ((await unlock()) && (await act(() => store.secureFolder(folderId, true)))) setNotice(t('nowSecure'));
+    else if ((await unlock()) && (await act(() => store.secureFolder(folderId, true)))) setNotice(t(platform.isIOS ? 'nowSecurePhone' : 'nowSecure'));
   };
   const unprotect = async (f: Folder) => {
     if (!(await platform.confirmDialog(t('confirmRemoveSecurity', { name: f.name }), t('removeSecurity'), t('cancel')))) return;
@@ -265,7 +276,9 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
       const live = notes.filter((n) => !n.deletedAt && !n.secure);
       const data = buildExport(await Promise.all(live.map(full)), folders.filter((f) => !inSecure(f.id)), t('untitled'));
       const path = await platform.saveAll(`${t('exportFolder')} ${new Date().toLocaleDateString('sv')}`, data);
-      if (path) setNotice(t('exportDone', { path }) + (now.current.lib.vault === 'none' ? '' : ` ${t('exportSkipped')}`));
+      if (path === null) return;
+      const parts = [path && t('exportDone', { path }), now.current.lib.vault !== 'none' && t('exportSkipped')].filter(Boolean);
+      if (parts.length) setNotice(parts.join(' '));
     } catch (error) { fail(error); }
   };
   const importNotes = async (folder: boolean) => {
@@ -333,15 +346,18 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
   useEffect(() => { setting.set('spacing', spacing); document.documentElement.dataset.spacing = spacing; }, [spacing]);
   useEffect(() => setting.set('expanded', JSON.stringify([...expanded])), [expanded]);
   useEffect(() => {
-    if (platform.isNative) document.documentElement.dataset.native = '';
+    if (platform.isMac) document.documentElement.dataset.native = '';
     platform.onCloseRequest(() => latest.current.closeWindow());
     platform.onGlobalShortcut((action) => latest.current[action]());
     const flush = () => void autosave.flush();
     // The Mac menu already handles these shortcuts in the app itself.
     const keys = (e: KeyboardEvent) => { if (!platform.isNative && (e.metaKey || e.ctrlKey) && e.code === 'KeyK') { e.preventDefault(); latest.current.search(); } };
+    // iOS may stop the app at any time once it is out of sight, so save and lock right away.
+    const hidden = () => { if (platform.isIOS && document.hidden) void autosave.flush().then(() => lockLatest.current()).catch(console.error); };
+    document.addEventListener('visibilitychange', hidden);
     addEventListener('blur', flush);
     addEventListener('keydown', keys);
-    return () => { removeEventListener('blur', flush); removeEventListener('keydown', keys); };
+    return () => { document.removeEventListener('visibilitychange', hidden); removeEventListener('blur', flush); removeEventListener('keydown', keys); };
   }, [autosave]);
   const lockLatest = useRef(lock);
   lockLatest.current = lock;
@@ -364,11 +380,11 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
     void (async () => {
       if (!initial.notes.length && !initial.folders.length) {
         const id = crypto.randomUUID();
-        await act(() => store.createNote({ id, folderId: null, ...toBody(t('welcomeTitle'), fromMarkdown(t('welcome'))) }));
+        await act(() => store.createNote({ id, folderId: null, ...toBody(t('welcomeTitle'), fromMarkdown(t(phone ? 'welcomePhone' : 'welcome'))) }));
         return openNote(id);
       }
       const last = initial.notes.find((n) => n.id === setting.get('last') && !n.deletedAt);
-      if (last) await openNote(last.id);
+      if (last && !phone) await openNote(last.id);
     })();
   }, []);
   useEffect(() => {
@@ -379,16 +395,30 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
     return () => { current = false; };
   }, [note, store]);
 
-  const noteItems = (n: NoteMeta) => [
+  /** Touch has no dragging, so notes and folders are moved from their menu. */
+  const moveMenu = (item: Dragged, at: { x: number; y: number }) => {
+    const live = lib.folders.filter((f) => !f.deletedAt);
+    const within = (id: string | null): boolean => !!id && (id === item.id || within(live.find((f) => f.id === id)?.parentId ?? null));
+    const from = item.kind === 'note' ? lib.notes.find((n) => n.id === item.id)?.folderId : live.find((f) => f.id === item.id)?.parentId;
+    const targets = live.filter((f) => f.id !== from && !(item.kind === 'folder' && within(f.id))).map((f) => ({ id: f.id, path: pathOf(f.id) }));
+    targets.sort((a, b) => a.path.localeCompare(b.path, lang, { numeric: true }));
+    setMenu({ ...at, items: [
+      ...(from ? [{ label: t('moveToRoot'), icon: <FolderInput />, run: () => void move(item, null) }] : []),
+      ...targets.map((f) => ({ id: f.id, label: f.path, icon: <FolderIcon />, run: () => void move(item, f.id) })),
+    ] });
+  };
+  const canMove = (parentId: string | null, folderId?: string) => !!parentId || lib.folders.some((f) => !f.deletedAt && f.id !== folderId);
+  const noteItems = (n: NoteMeta, at: { x: number; y: number }) => [
     { label: t(n.favorite ? 'removeFavorite' : 'addFavorite'), icon: <Star />, run: () => void act(() => store.setFavorite(n.id, !n.favorite)) },
-    ...(n.folderId ? [{ label: t('moveToRoot'), icon: <FolderInput />, run: () => void move({ kind: 'note', id: n.id }, null) }] : []),
+    ...(canMove(n.folderId) ? [{ label: t('moveTo'), icon: <FolderInput />, run: () => moveMenu({ kind: 'note', id: n.id }, at) }] : []),
     { label: t('exportNote'), icon: <Download />, run: () => void exportNote(n) },
     { label: t('delete'), icon: <Trash2 />, danger: true, run: () => void trashNote(n.id) },
   ];
-  const folderItems = (f: Folder) => [
+  const folderItems = (f: Folder, at: { x: number; y: number }) => [
     { label: t('newNote'), icon: <Plus />, run: () => void newNote(f.id) },
     { label: t('newSubfolder'), icon: <FolderPlus />, run: () => void newFolder(f.id) },
     { label: t('rename'), icon: <Pencil />, run: () => setRenaming(f.id) },
+    ...(canMove(f.parentId, f.id) ? [{ label: t('moveTo'), icon: <FolderInput />, run: () => moveMenu({ kind: 'folder', id: f.id }, at) }] : []),
     ...(f.secure
       ? [...(lib.vault === 'open' ? [{ label: t('lockNow'), icon: <LockKeyhole />, run: () => void lock() }] : []),
         { label: t('removeSecurity'), icon: <LockKeyholeOpen />, run: () => void unprotect(f) }]
@@ -407,16 +437,17 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
 
   return (
     <LangContext.Provider value={{ lang, t }}>
-      <div className="app">
+      <div className="app" data-side={side || undefined}>
         <Sidebar lib={lib} openId={note?.id ?? null} list={list} expanded={expanded}
           toggle={(id) => setExpanded((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; })}
           openNote={(id) => void openNote(id)} openList={openList} newNote={(f) => void newNote(f)} newFolder={(f) => void newFolder(f)}
           renaming={renaming} setRenaming={setRenaming} rename={(id, name) => void act(() => store.renameFolder(id, name))} move={(item, f) => void move(item, f)}
           unlock={(id) => void openSecure(id)} lock={() => void lock()}
-          noteMenu={(n, at) => setMenu({ ...at, items: noteItems(n) })} folderMenu={(f, at) => setMenu({ ...at, items: folderItems(f) })} setMenu={setMenu}
+          noteMenu={(n, at) => setMenu({ ...at, items: noteItems(n, at) })} folderMenu={(f, at) => setMenu({ ...at, items: folderItems(f, at) })} setMenu={setMenu}
           search={() => setDialog('search')} settings={() => setDialog('settings')} />
         <main>
           <header className="topbar" data-tauri-drag-region>
+            {phone && <><button className="back" onClick={back}>{lang === 'he' ? <ChevronRight /> : <ChevronLeft />}{t('folders')}</button>{!meta && <span className="spacer" />}</>}
             {meta && (
               <>
                 <nav className="crumbs" aria-label={t('noteLocation')}>
@@ -430,8 +461,8 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
                   <>
                     <button className="icon" data-on={meta.favorite || undefined} aria-pressed={meta.favorite} aria-label={t(meta.favorite ? 'removeFavorite' : 'addFavorite')} title={t(meta.favorite ? 'removeFavorite' : 'addFavorite')}
                       onClick={() => void act(() => store.setFavorite(meta.id, !meta.favorite))}><Star className={meta.favorite ? 'filled' : ''} /></button>
-                    <button className="icon" aria-label={t('more')} title={t('more')} onClick={(e) => setMenu({ ...below(e.currentTarget), items: [
-                      { label: t(source ? 'viewEditor' : 'viewMarkdown'), icon: <FileText />, run: () => setSource(!source) }, ...noteItems(meta)] })}><Ellipsis /></button>
+                    <button className="icon" aria-label={t('more')} title={t('more')} onClick={(e) => { const at = below(e.currentTarget); setMenu({ ...at, items: [
+                      { label: t(source ? 'viewEditor' : 'viewMarkdown'), icon: <FileText />, run: () => setSource(!source) }, ...noteItems(meta, at)] }); }}><Ellipsis /></button>
                   </>
                 )}
               </>
@@ -462,7 +493,7 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
             )}
             {!note && list && <NoteList lib={lib} view={list} pathOf={pathOf} open={(id) => void openNote(id)} restore={(id) => void act(() => store.restore(id))} unlock={() => void unlock()} purge={(id, name) => void purge(id, name)} />}
           </div>
-          <div ref={setBar} />
+          <div ref={setBar} className="bar-slot" />
         </main>
         {menu && <PopupMenu menu={menu} close={() => setMenu(null)} />}
         {dialog === 'search' && <SearchDialog store={store} notes={lib.notes} pathOf={pathOf} open={(id) => void openNote(id)} close={() => setDialog(null)} />}

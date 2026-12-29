@@ -12,6 +12,11 @@ impl AppDb {
     fn with<T>(&self, f: impl FnOnce(&mut Db) -> Result<T>) -> Result<T> {
         f(&mut self.0.lock().unwrap_or_else(|p| p.into_inner()))
     }
+
+    /// The bytes and target path of each image in an export. Images that are gone are left out.
+    pub fn export_images(&self, images: Vec<OutImage>) -> Result<Vec<(Vec<u8>, String)>> {
+        self.with(|db| Ok(images.into_iter().filter_map(|i| db.image_bytes(&i.name).ok().map(|b| (b, i.path))).collect()))
+    }
 }
 
 macro_rules! commands {
@@ -113,9 +118,7 @@ pub fn write_markdown(store: Store<'_>, dir: String, new_folder: Option<String>,
         Some(name) => files::new_dir(Path::new(&dir), &name)?,
         None => PathBuf::from(dir),
     };
-    let images = store.with(|db| {
-        Ok(images.into_iter().filter_map(|i| db.image_bytes(&i.name).ok().map(|b| (b, i.path))).collect::<Vec<_>>())
-    })?;
+    let images = store.export_images(images)?;
     files::write(&base, &files, &images, &dirs)?;
     Ok(base.to_string_lossy().into_owned())
 }
@@ -126,6 +129,9 @@ pub fn open_url(url: String) -> Result<()> {
     if !["https://", "http://", "mailto:"].iter().any(|p| lower.starts_with(p)) {
         return Err("Unsupported link".into());
     }
+    #[cfg(target_os = "ios")]
+    return crate::phone::open_url(&url);
+    #[cfg(not(target_os = "ios"))]
     std::process::Command::new("open").arg(url).spawn().map(drop).map_err(|e| e.to_string())
 }
 

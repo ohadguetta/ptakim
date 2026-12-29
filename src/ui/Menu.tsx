@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
-export interface MenuItemDef { label: string; icon?: ReactNode; danger?: boolean; run: () => void }
+export interface MenuItemDef { id?: string; label: string; icon?: ReactNode; danger?: boolean; run: () => void }
 export interface MenuState { x: number; y: number; items: MenuItemDef[] }
 
 export function PopupMenu({ menu, close }: { menu: MenuState; close: () => void }) {
@@ -28,7 +28,7 @@ export function PopupMenu({ menu, close }: { menu: MenuState; close: () => void 
     <div className="menu-backdrop" onMouseDown={close} onContextMenu={(e) => { e.preventDefault(); close(); }}>
       <div ref={ref} className="popup menu" role="menu" onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         {menu.items.map((item) => (
-          <button key={item.label} role="menuitem" className={item.danger ? 'danger' : ''} onClick={() => { close(); item.run(); }}>
+          <button key={item.id ?? item.label} role="menuitem" className={item.danger ? 'danger' : ''} onClick={() => { close(); item.run(); }}>
             {item.icon}<span>{item.label}</span>
           </button>
         ))}

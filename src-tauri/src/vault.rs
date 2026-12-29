@@ -10,6 +10,8 @@ type Result<T> = std::result::Result<T, String>;
 /// Errors the interface reacts to, rather than shows.
 pub const LOCKED: &str = "locked";
 pub const CANCELLED: &str = "cancelled";
+/// The device has no password or passcode, or no Secure Enclave.
+pub const NO_PASSCODE: &str = "no-passcode";
 pub const WRONG_CODE: &str = "wrong-code";
 
 pub fn random_key() -> Key {
@@ -73,7 +75,7 @@ pub fn unwrap_with_code(wrapped: &[u8], code: &str) -> Result<Key> {
     Ok(Zeroizing::new(bytes.as_slice().try_into().map_err(|_| WRONG_CODE)?))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub mod enclave {
     use super::*;
     use std::ffi::{c_char, CString};
@@ -87,7 +89,7 @@ pub mod enclave {
         let mut out = vec![0u8; 4096];
         let n = unsafe { enclave_wrap(key.as_ptr(), ask_user, out.as_mut_ptr(), out.len() as isize) };
         if n <= 0 {
-            return Err("This Mac cannot protect a key with Touch ID or its password.".into());
+            return Err(NO_PASSCODE.into());
         }
         out.truncate(n as usize);
         Ok(out)
@@ -100,7 +102,7 @@ pub mod enclave {
         match unsafe { enclave_unwrap(wrapped.as_ptr(), wrapped.len() as isize, reason.as_ptr(), interactive, key.as_mut_ptr()) } {
             0 => Ok(key),
             1 => Err(CANCELLED.into()),
-            _ => Err("This Mac can no longer open the secure folders. Use the recovery code.".into()),
+            _ => Err("This device can no longer open the secure folders. Use the recovery code.".into()),
         }
     }
 }

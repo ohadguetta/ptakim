@@ -7,6 +7,9 @@ import { ask, message, open, save } from '@tauri-apps/plugin-dialog';
 import type { Translate } from './i18n';
 
 export const isNative = isTauri();
+/** iPhone or iPad. An iPad calls itself a Mac, but a Mac has no touch screen. */
+export const isIOS = isNative && (/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1);
+export const isMac = isNative && !isIOS;
 
 export type MenuAction = 'newNote' | 'newFolder' | 'search' | 'settings' | 'import' | 'export' | 'undo' | 'redo' | 'quit' | 'favorite' | 'markdown' | 'closeWindow' | 'shortcuts';
 
@@ -33,10 +36,24 @@ export async function openUrl(url: string): Promise<void> {
 
 /** Lets the user pick Markdown files, or a folder of them. Returns null if they cancel. */
 export async function pickMarkdown(folder: boolean): Promise<ImportedFile[] | null> {
+  if (isIOS) return pickWithInput();
   if (!isNative) return null;
   const picked = await open(folder ? { directory: true } : { multiple: true, filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }] });
   if (!picked) return null;
   return invoke('read_markdown', { paths: Array.isArray(picked) ? picked : [picked] });
+}
+
+/** Files come through the web view on iPhone, so images beside them cannot be reached. */
+function pickWithInput(): Promise<ImportedFile[] | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = '.md,.markdown,.txt,text/plain';
+    input.oncancel = () => resolve(null);
+    input.onchange = () => void Promise.all([...(input.files ?? [])].map(async (f) => ({ path: f.name, content: (await f.text()).replace(/^\uFEFF/, ''), dir: '' }))).then(resolve, reject);
+    input.click();
+  });
 }
 
 export const importImage = (dir: string, path: string): Promise<string | null> =>
@@ -45,15 +62,17 @@ export const importImage = (dir: string, path: string): Promise<string | null> =
 /** Asks where to save one note. `build` receives the chosen file name. */
 export async function saveOne(defaultName: string, build: (fileName: string) => Export): Promise<void> {
   if (!isNative) return download(defaultName, build(defaultName).files[0].content);
+  if (isIOS) return invoke('share_markdown', { name: defaultName.replace(/\.md$/, ''), ...build(defaultName) });
   const path = await save({ defaultPath: defaultName, filters: [{ name: 'Markdown', extensions: ['md'] }] });
   if (!path) return;
   const cut = path.lastIndexOf('/');
   await invoke('write_markdown', { dir: path.slice(0, cut) || '/', newFolder: null, ...build(path.slice(cut + 1)) });
 }
 
-/** Asks for a folder and writes the export into a new folder inside it. Returns the new folder's path. */
+/** Asks for a folder and writes the export into a new folder inside it. Returns the new folder's path, which is empty on iPhone, or null if nothing was exported. */
 export async function saveAll(folderName: string, data: Export): Promise<string | null> {
   if (!isNative) return null;
+  if (isIOS) { await invoke('share_markdown', { name: folderName, ...data }); return ''; }
   const dir = await open({ directory: true });
   return dir ? invoke('write_markdown', { dir, newFolder: folderName, ...data }) : null;
 }
@@ -72,15 +91,15 @@ export async function quit(): Promise<void> {
 
 /** Runs `handler` when the window's close button is used, in place of closing at once. */
 export function onCloseRequest(handler: () => void): void {
-  if (isNative) void getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); handler(); });
+  if (isMac) void getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); handler(); });
 }
 
-export const hideMain = (): Promise<void> => (isNative ? invoke('hide_main') : Promise.resolve());
-export const failedShortcuts = (): Promise<string[]> => (isNative ? invoke('failed_shortcuts') : Promise.resolve([]));
+export const hideMain = (): Promise<void> => (isMac ? invoke('hide_main') : Promise.resolve());
+export const failedShortcuts = (): Promise<string[]> => (isMac ? invoke('failed_shortcuts') : Promise.resolve([]));
 
 /** Shortcuts pressed in any app. They are registered in shell.rs. */
 export function onGlobalShortcut(run: (action: MenuAction) => void): void {
-  if (isNative) void listen<MenuAction>('global-shortcut', (e) => run(e.payload));
+  if (isMac) void listen<MenuAction>('global-shortcut', (e) => run(e.payload));
 }
 
 /** The menu also works while the window is closed, so show it before running a command there. */
@@ -90,7 +109,7 @@ async function fromMenu(action: MenuAction, run: (action: MenuAction) => void): 
 }
 
 export async function installMenu(t: Translate, run: (action: MenuAction) => void): Promise<void> {
-  if (!isNative) return;
+  if (!isMac) return;
   const item = (action: MenuAction, text: string, accelerator?: string) =>
     MenuItem.new({ id: action, text, accelerator, action: () => void fromMenu(action, run).catch(console.error) });
   const std = (kind: 'Separator' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Hide' | 'HideOthers' | 'ShowAll' | 'Minimize' | 'Fullscreen', text?: string) =>

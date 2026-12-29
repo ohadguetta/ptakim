@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { openUrl } from '../platform';
+import { isTouch, usePhone } from '../ui/phone';
 import type { NoteBody } from '../store/NoteStore';
 import { cleanPastedHtml, looksLikeMarkdown, toBody, withTrailingLine } from './document';
 import { applyMarkdown, documentExtensions, fromMarkdown, toMarkdown } from './extensions';
@@ -16,7 +17,7 @@ import type { NoteLinkOptions } from './noteLink';
 import { slashItems } from './slashItems';
 import { SuggestController, suggestExtension, type SuggestItem } from './suggest';
 import { SuggestPopup } from './SuggestPopup';
-import { FormatBar, ImageToolbar, TableToolbar, TextToolbar } from './Toolbars';
+import { FormatBar, ImageToolbar, TableBar, TableToolbar, TextToolbar } from './Toolbars';
 
 export interface NoteEditorProps {
   noteId: string;
@@ -39,6 +40,7 @@ export interface NoteEditorProps {
 
 export function NoteEditor(p: NoteEditorProps) {
   const { t, lang } = useT();
+  const phone = usePhone();
   const props = useRef(p);
   props.current = p;
   const title = useRef(p.title);
@@ -78,7 +80,7 @@ export function NoteEditor(p: NoteEditorProps) {
     content: withTrailingLine(p.doc),
     extensions: [
       ...documentExtensions({ fallbackDir: () => (lang === 'he' ? 'rtl' : 'ltr'), links: p.links, imageUrl: p.imageUrl, imageHandleLabel: () => t('resizeImage') }),
-      Placeholder.configure({ placeholder: ({ editor: e, node }) => (e.isEmpty && node.type.name === 'paragraph' ? t('placeholder') : ''), showOnlyCurrent: false }),
+      Placeholder.configure({ placeholder: ({ editor: e, node }) => (e.isEmpty && node.type.name === 'paragraph' ? t(isTouch ? 'placeholderPhone' : 'placeholder') : ''), showOnlyCurrent: false }),
       suggestExtension('slashMenu', '/', controller, slashItems(t, () => fileInput.current?.click())),
       suggestExtension('noteLinkMenu', '[[', controller, (query): SuggestItem[] => {
         const q = query.replace(/\]+$/, '').trim();
@@ -112,7 +114,7 @@ export function NoteEditor(p: NoteEditorProps) {
       },
       handleClickOn: (_view, _pos, _node, _nodePos, event) => {
         const link = (event.target as Element).closest?.('a[href]');
-        if (!link || !(event.metaKey || event.ctrlKey || !props.current.editable)) return false;
+        if (!link || !(event.metaKey || event.ctrlKey || isTouch || !props.current.editable)) return false;
         void openUrl(link.getAttribute('href')!);
         return true;
       },
@@ -187,7 +189,7 @@ export function NoteEditor(p: NoteEditorProps) {
   return (
     <article className="column">
       <textarea ref={titleEl} className="title" dir="auto" data-empty={!titleText || undefined} rows={1} value={titleText} readOnly={!p.editable}
-        placeholder={t('untitled')} aria-label={t('untitled')} onChange={(e) => setTitle(e.target.value)}
+        placeholder={t('untitled')} aria-label={t('untitled')} onChange={(e) => setTitle(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); editor.commands.setTextSelection(1); editor.view.focus(); } }} />
       {source !== null && (
         <textarea className="source" value={source} readOnly={!p.editable} spellCheck={false} aria-label="Markdown" onChange={(e) => sourceChanged(e.target.value)} />
@@ -196,19 +198,19 @@ export function NoteEditor(p: NoteEditorProps) {
         <EditorContent editor={editor} />
         {p.editable && (
           <>
-            <DragHandle editor={editor} computePositionConfig={handleConfig} onNodeChange={({ node, pos }) => { hovered.current = node ? { node, pos } : null; }}>
+            {!phone && !isTouch && <DragHandle editor={editor} computePositionConfig={handleConfig} onNodeChange={({ node, pos }) => { hovered.current = node ? { node, pos } : null; }}>
               <div className="block-handle">
                 <button aria-label={t('addBlock')} title={t('addBlock')} draggable={false} onClick={addBlock}><Plus /></button>
                 <span className="grip" title={t('dragBlock')}><GripVertical /></span>
               </div>
-            </DragHandle>
-            <TextToolbar editor={editor} />
-            <TableToolbar editor={editor} />
+            </DragHandle>}
+            {!phone && <TextToolbar editor={editor} />}
+            {!phone && <TableToolbar editor={editor} />}
             <ImageToolbar editor={editor} />
           </>
         )}
       </div>
-      {p.bar && p.editable && !p.source && createPortal(<FormatBar editor={editor} pickImage={() => fileInput.current?.click()} />, p.bar)}
+      {p.bar && p.editable && !p.source && createPortal(<>{phone && <TableBar editor={editor} />}<FormatBar editor={editor} pickImage={() => fileInput.current?.click()} /></>, p.bar)}
       <SuggestPopup controller={controller} />
       <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { void insertImages(editor, [...(e.target.files ?? [])]); e.target.value = ''; }} />
     </article>

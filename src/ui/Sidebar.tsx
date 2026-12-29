@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FilePen, Files, FileT
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import type { Folder, Library, NoteMeta } from '../store/NoteStore';
+import { isTouch } from './phone';
 import { below, type MenuState } from './Menu';
 
 export type ListView = { list: 'all' } | { list: 'trash' } | { list: 'tag'; tag: string };
@@ -48,7 +49,7 @@ export function Sidebar(p: Props) {
     return false;
   };
   const drag = (item: Dragged) => ({
-    draggable: true,
+    draggable: !isTouch,
     onDragStart: (e: DragEvent) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); setDragged(item); },
     onDragEnd: () => { setDragged(null); setOver(null); },
   });

@@ -103,6 +103,7 @@
   "exportFolder": "Notes export",
   "imageFailed": "Couldn't add the image",
   "actionFailed": "Something went wrong",
+  "noPasscode": "To secure a folder, first turn on a passcode or password in the device settings.",
   "quitUnsaved": "Your latest changes weren't saved. Quit anyway?",
   "quitAnyway": "Quit",
   "undo": "Undo",
@@ -194,5 +195,11 @@
   "done": "Done",
   "nowSecure": "The folder is secure. It locks when the window closes and after 5 minutes without activity.",
   "lockedInTrash": "{n} secure items are locked",
-  "exportSkipped": "Secure folders were left out."
+  "exportSkipped": "Secure folders were left out.",
+  "unlockTextPhone": "Confirm with Face ID, Touch ID or your iPhone passcode.",
+  "codeTextPhone": "If this iPhone is replaced or breaks, only this code can open your secure notes. Keep it somewhere other than this iPhone, such as on paper or in a password manager. It will not be shown again.",
+  "nowSecurePhone": "The folder is secure. It locks when you leave the app and after 5 minutes without activity.",
+  "moveTo": "Move to folder",
+  "placeholderPhone": "Start writing",
+  "welcomePhone": "Write in English and עברית in the same note. Each paragraph finds its own direction.\n\n## What you can do\n\n- [ ] Format text and add images from the bar below\n- [ ] Tap `⋯` to move a note into a folder\n- [ ] Swipe from the edge of the screen to go back to the list\n\n> You can also write Markdown: start a line with `#`, `-` or `>`."
 }
