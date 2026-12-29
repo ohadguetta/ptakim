@@ -128,7 +128,7 @@ export function NoteEditor(p: NoteEditorProps) {
     return () => p.onEditor(null);
   }, [editor]);
   useEffect(() => { editor.setEditable(p.editable, false); }, [editor, p.editable]);
-  useEffect(() => { if (p.focusTitle) titleEl.current?.focus(); }, []);
+  useEffect(() => { if (p.focusTitle) titleEl.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     const el = titleEl.current;
     if (!el) return;

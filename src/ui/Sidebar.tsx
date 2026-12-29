@@ -1,7 +1,8 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FilePen, Files, FileText, Folder as FolderIcon, FolderOpen, LockKeyhole, LockKeyholeOpen, Plus, Search, Settings, Star, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Ellipsis, FilePen, Files, FileText, Folder as FolderIcon, FolderOpen, LockKeyhole, LockKeyholeOpen, Plus, Search, Settings, Star, Trash2 } from 'lucide-react';
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import type { Folder, Library, NoteMeta } from '../store/NoteStore';
+import { Fold } from './Fold';
 import { isTouch } from './phone';
 import { below, type MenuState } from './Menu';
 
@@ -90,7 +91,7 @@ export function Sidebar(p: Props) {
                 <div className="row-main"><FolderIcon /><RenameInput name={f.name} done={(name) => { p.setRenaming(null); if (name && name !== f.name) p.rename(f.id, name); }} /></div>
               ) : (
                 <button className="row-main" aria-expanded={open} title={locked ? t('lockedFolder') : undefined} onClick={() => (locked ? p.unlock(f.id) : p.toggle(f.id))}>
-                  {open ? <ChevronDown className="chevron" /> : <Closed className="chevron" />}
+                  <Closed className="chevron" data-open={open || undefined} />
                   {locked ? <LockKeyhole aria-label={t('lockedFolder')} /> : f.secure ? <LockKeyholeOpen aria-label={t('secureFolder')} /> : open ? <FolderOpen /> : <FolderIcon />}
                   <span className="name" dir="auto">{f.name}</span>
                 </button>
@@ -99,7 +100,7 @@ export function Sidebar(p: Props) {
               <button className="row-action" aria-label={t('newNote')} title={t('newNote')} onClick={() => p.newNote(f.id)}><Plus /></button>
               <button className="row-action" aria-label={t('more')} onClick={(e) => p.folderMenu(f, below(e.currentTarget))}><Ellipsis /></button>
             </div>
-            {open && <ul>{empty ? <li className="hint" style={{ '--depth': depth + 1 } as React.CSSProperties}>{t('folderEmpty')}</li> : tree(f.id, depth + 1)}</ul>}
+            {!locked && <Fold open={open}>{empty ? <li className="hint" style={{ '--depth': depth + 1 } as React.CSSProperties}>{t('folderEmpty')}</li> : tree(f.id, depth + 1)}</Fold>}
           </li>
         );
       })}

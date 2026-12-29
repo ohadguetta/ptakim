@@ -25,26 +25,56 @@ export function usePhoneScreen(phone: boolean, back: () => void): void {
     view?.addEventListener('resize', fit);
     view?.addEventListener('scroll', fit);
 
-    let start: { x: number; y: number } | null = null;
+    // The screen follows the finger, then either leaves or springs back.
+    let swipe: { x: number; y: number; moving: boolean; at: number; speed: number; last: number } | null = null;
+    const app = () => document.querySelector<HTMLElement>('.app')!;
+    const across = (x: number) => (x - swipe!.x) * (root.dir === 'rtl' ? -1 : 1);
     const down = (e: TouchEvent) => {
       const { clientX: x, clientY: y } = e.touches[0];
       const edge = root.dir === 'rtl' ? innerWidth - x : x;
-      start = e.touches.length === 1 && edge < 24 ? { x, y } : null;
+      const busy = 'side' in app().dataset || document.querySelector('dialog[open]:not([inert]), .menu-backdrop');
+      if (swipe?.moving) end(false);
+      swipe = e.touches.length === 1 && edge < 24 && !busy ? { x, y, moving: false, at: e.timeStamp, speed: 0, last: 0 } : null;
+    };
+    const move = (e: TouchEvent) => {
+      if (!swipe) return;
+      const by = across(e.touches[0].clientX);
+      if (!swipe.moving) {
+        const aside = Math.abs(e.touches[0].clientY - swipe.y);
+        if (aside > 10 && aside > by) swipe = null;
+        if (!swipe || by < 8) return;
+        swipe.moving = true;
+        app().dataset.dragging = '';
+        (document.activeElement as HTMLElement | null)?.blur();
+      }
+      swipe.speed = (by - swipe.last) / Math.max(1, e.timeStamp - swipe.at);
+      swipe.last = by;
+      swipe.at = e.timeStamp;
+      app().style.setProperty('--away', String(Math.min(1, Math.max(0, by / innerWidth))));
+    };
+    const end = (leave: boolean) => {
+      delete app().dataset.dragging;
+      app().style.removeProperty('--away');
+      swipe = null;
+      if (leave) back();
     };
     const up = (e: TouchEvent) => {
-      if (!start) return;
-      const { clientX, clientY } = e.changedTouches[0];
-      const across = (clientX - start.x) * (root.dir === 'rtl' ? -1 : 1);
-      if (across > 70 && Math.abs(clientY - start.y) < across / 2) back();
-      start = null;
+      if (!swipe?.moving) { swipe = null; return; }
+      const speed = e.timeStamp - swipe.at > 80 ? 0 : swipe.speed;
+      end(e.type === 'touchend' && speed > -.2 && (swipe.last > innerWidth / 2 || speed > .4));
     };
     addEventListener('touchstart', down, { passive: true });
+    addEventListener('touchmove', move, { passive: true });
     addEventListener('touchend', up, { passive: true });
+    addEventListener('touchcancel', up, { passive: true });
     return () => {
       view?.removeEventListener('resize', fit);
       view?.removeEventListener('scroll', fit);
       removeEventListener('touchstart', down);
+      removeEventListener('touchmove', move);
       removeEventListener('touchend', up);
+      removeEventListener('touchcancel', up);
+      if (swipe?.moving) end(false);
       delete root.dataset.phone;
       delete root.dataset.keyboard;
     };

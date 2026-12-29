@@ -1,6 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import { ChevronLeft, ChevronRight, Download, Ellipsis, FileText, Folder as FolderIcon, FolderInput, FolderPlus, LockKeyhole, LockKeyholeOpen, Pencil, Plus, Star, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Autosave, type SaveState } from './editor/autosave';
 import { emptyDoc, isEmptyNote, toBody } from './editor/document';
 import { fromMarkdown } from './editor/extensions';
@@ -10,6 +10,7 @@ import * as platform from './platform';
 import type { Folder, Library, NoteBody, NoteMeta, NoteStore } from './store/NoteStore';
 import { buildExport, buildImport, buildSingleExport, exportName, type FullNote } from './transfer';
 import { below, PopupMenu, type MenuState } from './ui/Menu';
+import { EASE, moves, SLIDE, useExit } from './ui/motion';
 import { NoteList } from './ui/NoteList';
 import { usePhone, usePhoneScreen } from './ui/phone';
 import { SearchDialog } from './ui/SearchDialog';
@@ -123,8 +124,8 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
 
   const opening = useRef(0);
   const openNote = useCallback(async (id: string, fresh = false) => {
-    if (now.current.note?.id === id) { setSide(false); return setList(null); }
     const turn = ++opening.current;
+    if (now.current.note?.id === id) { setSide(false); return setList(null); }
     const left = now.current.note?.id;
     try {
       await autosave.flush();
@@ -142,19 +143,27 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
     } catch (error) { fail(error); }
   }, [autosave, store, fail, discardEmpty]);
   /** Shows a list in place of the open note. */
-  const leaveTo = async (view: ListView) => {
+  const leaveTo = async (view: ListView, toSide = true) => {
     opening.current++;
     const left = now.current.note?.id;
     const saved = await autosave.flush();
     setNote(null);
-    setSide(true);
+    setSide(toSide);
     setList(view);
     now.current.note = null;
     if (saved) await discardEmpty(left).catch(fail);
   };
-  const openList = (view: ListView) => { void leaveTo(view).catch(fail); setSide(false); };
+  const openList = (view: ListView) => { void leaveTo(view, false).catch(fail); };
   const goBack = useRef(() => {});
-  goBack.current = () => { if (!side && !dialog && !menu && !unlocking && !newCode) void leaveTo({ list: 'all' }).catch(fail); };
+  goBack.current = () => {
+    if (side || dialog || menu || unlocking || newCode) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setSide(true);
+    void autosave.flush();
+    // What was open stays on its screen until that has slid away, unless something else is opened meanwhile.
+    const turn = ++opening.current;
+    setTimeout(() => { if (turn === opening.current) void leaveTo({ list: 'all' }).catch(fail); }, moves() ? SLIDE : 0);
+  };
   const back = useCallback(() => goBack.current(), []);
   usePhoneScreen(phone, back);
   /** Before the window closes: an empty open note is removed, any other stays open. */
@@ -180,7 +189,12 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
 
   const closeIf = (gone: (n: NoteMeta) => boolean) => {
     const open = now.current.lib.notes.find((n) => n.id === now.current.note?.id);
-    if (open && gone(open)) { setNote(null); setSide(true); setList({ list: 'all' }); }
+    if (!open || !gone(open)) return;
+    setNote(null);
+    setSide(true);
+    // On a phone the screen slides away empty, rather than turning into a list on its way out.
+    setList(moves() ? null : { list: 'all' });
+    if (moves()) setTimeout(() => { if (!now.current.note) setList((l) => l ?? { list: 'all' }); }, SLIDE);
   };
   const trashNote = async (id: string) => { await autosave.flush(); closeIf((n) => n.id === id); await act(() => store.trashNote(id)); };
   const trashFolder = async (id: string) => {
@@ -426,6 +440,17 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
     { label: t('delete'), icon: <Trash2 />, danger: true, run: () => void trashFolder(f.id) },
   ];
 
+  // Going from a list to a note, or from one note to another, stays on the same screen, so its content is pushed in instead.
+  const scroll = useRef<HTMLDivElement>(null);
+  const cameFromSide = useRef(side);
+  useLayoutEffect(() => {
+    const slid = cameFromSide.current;
+    cameFromSide.current = side;
+    if (side || slid || !moves()) return;
+    scroll.current?.animate([{ transform: `translateX(${lang === 'he' ? -40 : 40}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: EASE });
+  }, [note?.id, list, side]);
+  useLayoutEffect(() => { if (moves()) scroll.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' }); }, [source, lang]);
+
   const meta = note && lib.notes.find((n) => n.id === note.id);
   const path = meta ? pathOf(meta.folderId) : '';
   const linkOptions = useMemo(() => ({
@@ -468,7 +493,7 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
               </>
             )}
           </header>
-          <div className="scroll">
+          <div ref={scroll} className="scroll">
             {meta?.deletedAt && (
               <div className="banner"><span>{t('inTrash')}</span>
                 <button className="secondary" onClick={() => void act(() => store.restore(meta.trashRoot!))}>{t('restore')}</button>
@@ -505,8 +530,14 @@ export function App({ store, initial }: { store: NoteStore; initial: Library }) 
         )}
         {unlocking && <UnlockDialog store={store} done={unlocking} />}
         {newCode && <CodeDialog code={newCode.code} action={t(newCode.folder ? 'secureThis' : 'done')} confirm={() => void finishSetup(newCode.code, newCode.folder)} close={() => setNewCode(null)} />}
-        {notice && <div className="notice" role="status"><bdi>{notice}</bdi></div>}
+        {notice && <Notice text={notice} />}
       </div>
     </LangContext.Provider>
   );
+}
+
+function Notice({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExit(ref, 'notice');
+  return <div ref={ref} className="notice" role="status"><bdi>{text}</bdi></div>;
 }

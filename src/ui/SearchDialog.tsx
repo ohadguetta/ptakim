@@ -28,7 +28,7 @@ export function SearchDialog({ store, notes, pathOf, open, close }: Props) {
   return (
     <Dialog label={t('search')} className="search-dialog" close={close}>
       <div className="search-input"><Search />
-        <input autoFocus dir="auto" value={query} placeholder={t('searchPlaceholder')} aria-label={t('search')} onChange={(e) => setQuery(e.target.value)}
+        <input autoFocus dir={query ? 'auto' : undefined} value={query} placeholder={t('searchPlaceholder')} aria-label={t('search')} onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || !rows.length) return;
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt((at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length); }

@@ -1,18 +1,25 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useExit } from './motion';
 
 export interface MenuItemDef { id?: string; label: string; icon?: ReactNode; danger?: boolean; run: () => void }
 export interface MenuState { x: number; y: number; items: MenuItemDef[] }
 
 export function PopupMenu({ menu, close }: { menu: MenuState; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  useExit(ref, 'popup');
   useLayoutEffect(() => {
     const el = ref.current!;
     const before = document.activeElement as HTMLElement | null;
-    const { width, height } = el.getBoundingClientRect();
+    // Not getBoundingClientRect: the menu is still growing.
+    const { offsetWidth: width, offsetHeight: height } = el;
     const rtl = document.documentElement.dir === 'rtl';
     const x = rtl ? menu.x - width : menu.x;
-    el.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
-    el.style.top = `${Math.max(8, Math.min(menu.y, innerHeight - height - 8))}px`;
+    const left = Math.max(8, Math.min(x, innerWidth - width - 8));
+    const top = Math.max(8, Math.min(menu.y, innerHeight - height - 8));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    // It grows out of the button that opened it.
+    el.style.transformOrigin = `${menu.x - left}px ${menu.y - top}px`;
     el.querySelector('button')?.focus();
     return () => { if (!document.activeElement || document.activeElement === document.body) before?.focus?.(); };
   }, [menu]);

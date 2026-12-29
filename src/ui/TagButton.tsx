@@ -1,6 +1,7 @@
 import { Plus, Tag, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { useExit } from './motion';
 
 interface Props { tags: string[]; all: string[]; editable: boolean; change: (tags: string[]) => void; open: (tag: string) => void }
 
@@ -19,9 +20,15 @@ export function TagButton(p: Props) {
   return (
     <div ref={box} className="tag-button" onKeyDown={(e) => { if (e.key === 'Escape') setShown(false); }}>
       <button className="icon" aria-label={t('tags')} title={t('tags')} aria-expanded={shown} onClick={() => setShown(!shown)}><Tag />{p.tags.length > 0 && <span>{p.tags.length}</span>}</button>
-      {shown && <div className="popup"><TagRow {...p} /></div>}
+      {shown && <TagPopup {...p} />}
     </div>
   );
+}
+
+function TagPopup(p: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExit(ref, 'popup');
+  return <div ref={ref} className="popup tag-popup"><TagRow {...p} /></div>;
 }
 
 function TagRow({ tags, all, editable, change, open }: Props) {

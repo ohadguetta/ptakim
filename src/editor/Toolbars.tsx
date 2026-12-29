@@ -6,6 +6,7 @@ import { BubbleMenu } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Code, Ellipsis, FileText, Image, ImageUpscale, Italic, Link, List, ListOrdered, ListTodo, Minus, PilcrowLeft, PilcrowRight, Plus, Redo2, RemoveFormatting, SquareCode, Strikethrough, Subscript, Superscript, Table, TextAlignCenter, TextAlignEnd, TextAlignJustify, TextAlignStart, TextQuote, Trash2, Underline, Undo2, UnfoldVertical } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT, type Key } from '../i18n';
+import { useExit } from '../ui/motion';
 import { usePhone } from '../ui/phone';
 import { SPACINGS } from './spacing';
 
@@ -26,23 +27,27 @@ function Button({ label, active, onClick, children, text }: { label: string; act
 
 /** A toolbar button that opens a small panel below it. Only one is open at a time. */
 function Panel({ id, label, icon, open, setOpen, children }: { id: string; label: string; icon: ReactNode; open: string | null; setOpen: (id: string | null) => void; children: ReactNode }) {
-  const panel = useRef<HTMLDivElement>(null);
   const shown = open === id;
+  return (
+    <div className="tool">
+      <button aria-label={label} title={label} aria-expanded={shown} onClick={() => setOpen(shown ? null : id)}>{icon}<ChevronDown className="caret" /></button>
+      {shown && <PanelBody>{children}</PanelBody>}
+    </div>
+  );
+}
+
+function PanelBody({ children }: { children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useExit(panel, 'popup');
   useEffect(() => {
-    const el = panel.current;
-    if (!shown || !el) return;
+    const el = panel.current!;
     // Stay inside the window: shift sideways, or open upwards near the bottom.
     const r = el.getBoundingClientRect();
     const shift = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
     if (shift) el.style.transform = `translateX(${shift}px)`;
     if (r.bottom > innerHeight - 8) { el.style.top = 'auto'; el.style.bottom = 'calc(100% + 8px)'; }
-  }, [shown]);
-  return (
-    <div className="tool">
-      <button aria-label={label} title={label} aria-expanded={shown} onClick={() => setOpen(shown ? null : id)}>{icon}<ChevronDown className="caret" /></button>
-      {shown && <div ref={panel} className="popup">{children}</div>}
-    </div>
-  );
+  }, []);
+  return <div ref={panel} className="popup">{children}</div>;
 }
 
 function AlignButtons({ editor, value, justify }: { editor: Editor; value: string | null; justify?: boolean }) {
@@ -324,7 +329,7 @@ export function ImageToolbar({ editor }: { editor: Editor }) {
   const s = useEditorState({ editor, selector: ({ editor: e }) => ({ align: alignOf(e), sized: !!e.getAttributes('image').width }) });
   return (
     <BubbleMenu editor={editor} pluginKey="imageToolbar" options={OPTIONS}
-      shouldShow={({ state, editor: e }) => e.isEditable && state.selection instanceof NodeSelection && state.selection.node.type.name === 'image'}>
+      shouldShow={({ state, editor: e }) => e.isEditable && e.isFocused && state.selection instanceof NodeSelection && state.selection.node.type.name === 'image'}>
       <div className="popup toolbar" onMouseDown={keepSelection}>
         <AlignButtons editor={editor} value={s.align} />
         {s.sized && <><span className="separator" /><Button text label={t('originalSize')} onClick={() => editor.chain().updateAttributes('image', { width: null }).run()}><ImageUpscale />{t('originalSize')}</Button></>}
